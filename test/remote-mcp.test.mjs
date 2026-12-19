@@ -10,7 +10,7 @@ import { startRemoteMcpServer, createRemoteConfig } from '../src/remote-mcp.mjs'
 
 const nextTick = () => new Promise(resolve => setImmediate(resolve));
 const expectedTools = ['dsh_health', 'dsh_catalog', 'dsh_start_task', 'dsh_get_task',
-  'dsh_wait_task', 'dsh_list_sessions', 'dsh_send_message', 'dsh_cancel_task',
+  'dsh_wait_task', 'dsh_list_sessions', 'dsh_find_task', 'dsh_send_message', 'dsh_cancel_task',
   'dsh_list_interactions', 'dsh_respond_interaction'];
 
 async function fixture(t) {

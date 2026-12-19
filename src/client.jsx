@@ -10,7 +10,7 @@ const STATUS = {
   awaiting_approval: '等待你审批', awaiting_input: '等待你回答',
   waiting_for_input: '等待你回答', waiting_answer: '等待你回答',
   completed: '已完成', succeeded: '已完成', failed: '失败', blocked: '需要处理', cancelled: '已停止',
-  canceled: '已停止', interrupted: '已中断', idle: '空闲',
+  canceled: '已停止', interrupted: '已中断', missing: '未找到', idle: '空闲',
 };
 
 export function statusLabel(status) {
@@ -122,61 +122,77 @@ function Connection({ client }) {
 }
 
 function SessionRow({ session, run, store, busy, openSession }) {
-  const status = run?.status || session.status;
+  const missing = session.missing === true;
+  const status = missing ? 'missing' : run?.status || session.status;
   const human = session.control === 'user';
+  const displayTitle = session.title || '未命名协作会话';
   const error = run?.error && (typeof run.error === 'string' ? run.error : run.error.message || '任务执行失败');
-  const description = `打开原生会话：${session.title || session.sessionId}；${statusLabel(status)}${human ? '；你已接管' : ''}${error ? `；${error}` : ''}`;
-  return <li className="dsh-ac-session" data-control={session.control}>
-    <button type="button" className="dsh-ac-session-open" onClick={() => openSession(session.sessionId)}
+  const description = missing ? `协作会话已不存在：${displayTitle}`
+    : `打开原生会话：${displayTitle}；${statusLabel(status)}${human ? '；你已接管' : ''}${error ? `；${error}` : ''}`;
+  return <li className="dsh-ac-session" data-control={session.control} data-missing={missing ? 'true' : undefined}>
+    <button type="button" className="dsh-ac-session-open" disabled={missing} onClick={() => { if (!missing) openSession(session.sessionId); }}
       title={description} aria-label={description}>
-      <span className="dsh-ac-title">{session.title || '未命名协作会话'}</span>
+      <span className="dsh-ac-title">{displayTitle}</span>
       <span className="dsh-ac-status" data-state={status}>{statusLabel(status)}</span>
     </button>
     <div className="dsh-ac-row-actions">
-      <button type="button" disabled={busy} onClick={() => void store.act({ type: human ? 'release' : 'takeover', sessionId: session.sessionId })}
-        title={human ? '你已接管；交还指挥权，不会重放已撤回的指令' : '接管指挥权；当前工作继续，撤回外部排队指令'}
-        aria-label={`${human ? '交还' : '接管'}会话：${session.title || session.sessionId}`}>{human ? '交还' : '接管'}</button>
-      {ACTIVE.has(status) && <button type="button" className="dsh-ac-stop" disabled={busy}
-        onClick={() => void store.act({ type: 'stop', sessionId: session.sessionId })}
-        title="停止当前任务；保留已产生的文件改动" aria-label={`停止任务：${session.title || session.sessionId}`}>停止</button>}
+      {missing ? <button type="button" className="dsh-ac-delete" disabled={busy}
+        onClick={() => void store.act({ type: 'delete', sessionId: session.sessionId })}
+        title="删除已失效的协作记录；不会影响其他会话" aria-label={`删除已失效的协作记录：${displayTitle}`}>删除</button>
+        : <>
+          <button type="button" disabled={busy} onClick={() => void store.act({ type: human ? 'release' : 'takeover', sessionId: session.sessionId })}
+            title={human ? '你已接管；交还指挥权，不会重放已撤回的指令' : '接管指挥权；当前工作继续，撤回外部排队指令'}
+            aria-label={`${human ? '交还' : '接管'}会话：${session.title || session.sessionId}`}>{human ? '交还' : '接管'}</button>
+          {ACTIVE.has(status) && <button type="button" className="dsh-ac-stop" disabled={busy}
+            onClick={() => void store.act({ type: 'stop', sessionId: session.sessionId })}
+            title="停止当前任务；保留已产生的文件改动" aria-label={`停止任务：${session.title || session.sessionId}`}>停止</button>}
+        </>}
     </div>
   </li>;
 }
 
-function CollaborationSidebar({ store, openSettings, openSession, wide = true }) {
+function AgentListTab({ store, openSettings, openSession }) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [expanded, setExpanded] = useState(true);
+  const [collapsed, setCollapsed] = useState({});
+  const [sortOrder, setSortOrder] = useState({});
   const groups = groupSessions(state.data);
   const runs = new Map((state.data?.runs || []).map(run => [run.id, run]));
-  if (!wide) return <div className="dsh-ac dsh-ac-rail">
-    <style>{css}</style>
-    <button type="button" className="dsh-ac-icon" onClick={openSettings} title="Agent 协作" aria-label="打开 Agent 协作"><Icon /></button>
+  const toggle = groupId => setCollapsed(previous => ({ ...previous, [groupId]: !previous[groupId] }));
+  const toggleSort = groupId => setSortOrder(previous => ({ ...previous, [groupId]: previous[groupId] === 'asc' ? 'desc' : 'asc' }));
+  return <div className="dsh-ac-list">
+    <ErrorNotice state={state} store={store} />
+    {!state.data && !state.loadError && <p className="dsh-ac-empty" role="status">正在读取协作状态…</p>}
+    {state.data && !groups.length && <p className="dsh-ac-empty">暂无协作 Agent。<button type="button" onClick={openSettings}>添加连接</button></p>}
+    {groups.map(group => {
+      const open = collapsed[group.id] !== true;
+      const descending = sortOrder[group.id] === 'desc';
+      const sessions = [...group.sessions].sort((left, right) => {
+        const delta = (left.createdAt ?? 0) - (right.createdAt ?? 0);
+        if (delta !== 0) return descending ? -delta : delta;
+        return String(left.sessionId).localeCompare(String(right.sessionId));
+      });
+      const label = group.label || group.id;
+      return <section className="dsh-ac-group" key={group.id}>
+        <div className="dsh-ac-group-header">
+          <button type="button" className="dsh-ac-group-toggle" aria-expanded={open} onClick={() => toggle(group.id)}
+            title={open ? `收起 ${label} 的协作会话` : `展开 ${label} 的协作会话`}>
+            <span className="dsh-ac-triangle" aria-hidden="true">▾</span>
+            <span className="dsh-ac-client-name">{label}</span>
+            <Connection client={group} />
+          </button>
+          <button type="button" className="dsh-ac-sort" onClick={() => toggleSort(group.id)}
+            title={descending ? '当前按会话创建时间倒序；点击改为正序' : '当前按会话创建时间正序；点击改为倒序'}
+            aria-label={`${label}：${descending ? '按时间倒序' : '按时间正序'}，点击切换排序`}>按时间排序</button>
+        </div>
+        {open && (sessions.length ? <div className="dsh-ac-group-body">
+          <ul>
+            {sessions.map(session => <SessionRow key={session.sessionId} session={session} run={runs.get(session.lastRunId)}
+              store={store} busy={state.busy} openSession={openSession} />)}
+          </ul>
+        </div> : <p className="dsh-ac-empty">等待分派任务</p>)}
+      </section>;
+    })}
   </div>;
-  return <section className="dsh-ac dsh-ac-sidebar" aria-label="Agent 协作">
-    <style>{css}</style>
-    <div className="dsh-ac-heading">
-      <button type="button" className="dsh-ac-heading-label" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-        title={expanded ? '收起 Agent 协作' : '展开 Agent 协作'}>
-        <span className="dsh-ac-chevron" data-open={expanded}>›</span><Icon /><span>Agent 协作</span>
-        <span className="dsh-ac-count">{state.data?.sessions?.length || 0}</span>
-      </button>
-      <button type="button" className="dsh-ac-icon" onClick={openSettings} title="协作设置与授权" aria-label="打开协作设置与授权"><Icon kind="settings" /></button>
-    </div>
-    {expanded && <div className="dsh-ac-scroll">
-      <ErrorNotice state={state} store={store} />
-      {!state.data && !state.loadError && <p className="dsh-ac-empty" role="status">正在读取协作状态…</p>}
-      {state.data && !groups.length && <p className="dsh-ac-empty">暂无协作 Agent。<button type="button" onClick={openSettings}>添加连接</button></p>}
-      {groups.map(group => <details className="dsh-ac-group" key={group.id} open>
-        <summary title={`展开或收起 ${group.label || group.id} 的协作会话`}>
-          <span className="dsh-ac-client-name">{group.label || group.id}</span><Connection client={group} />
-        </summary>
-        {group.sessions.length ? <ul>
-          {group.sessions.map(session => <SessionRow key={session.sessionId} session={session} run={runs.get(session.lastRunId)}
-            store={store} busy={state.busy} openSession={openSession} />)}
-        </ul> : <p className="dsh-ac-empty">等待分派任务</p>}
-      </details>)}
-    </div>}
-  </section>;
 }
 
 function ChoiceList({ legend, options, selected = [], onChange, disabled }) {
@@ -258,8 +274,10 @@ function ClientPolicy({ client, state, store }) {
   </form>;
 }
 
-function CollaborationSettings({ store, backToConversation }) {
+function CollaborationSettings({ store, openSession }) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const [tab, setTab] = useState('list');
+  useEffect(() => { void store.refresh(); }, [store]);
   const [clientId, setClientId] = useState('');
   const [label, setLabel] = useState('');
   const [sessionId, setSessionId] = useState('');
@@ -281,59 +299,70 @@ function CollaborationSettings({ store, backToConversation }) {
     event.preventDefault();
     setNotice('');
     const result = await store.act({ type: 'adopt', sessionId, clientId: recipient });
-    if (result.ok) { setSessionId(''); setNotice('会话已交接，可在左侧 Agent 协作区打开。'); }
+    if (result.ok) { setSessionId(''); setNotice('会话已交接，可在「Agent协作列表」页签查看。'); }
   };
-  return <main className="dsh-ac dsh-ac-settings">
+  return <div className="dsh-ac dsh-ac-settings">
     <style>{css}</style>
-    <div className="dsh-ac-page-heading">
-      <button type="button" onClick={backToConversation} title="返回原生对话">← 返回对话</button>
+    <div className="dsh-ac-settings-heading">
       <h2><Icon />Agent 协作</h2>
       <p>使用当前 DSH 桌面执行任务。你始终保留审批、接管和停止权限。</p>
     </div>
-    <ErrorNotice state={state} store={store} />
-    {notice && <p className="dsh-ac-notice" role="status">{notice}</p>}
-    {!state.data && !state.loadError && <p role="status">正在读取协作设置…</p>}
-    {state.data && <>
-      <section className="dsh-ac-card">
-        <h3>添加本机 Agent</h3>
-        <form className="dsh-ac-inline-form" onSubmit={create}>
-          <label className="dsh-ac-field">客户端标识
-            <input value={clientId} onChange={event => setClientId(event.target.value)} placeholder="例如 codex" required
-              pattern="[a-z][a-z0-9_-]{0,47}" title="1 至 48 位，以小写字母开头，可包含数字、下划线或连字符" disabled={state.busy} />
-          </label>
-          <label className="dsh-ac-field">显示名称
-            <input value={label} onChange={event => setLabel(event.target.value)} placeholder="例如 Codex" required maxLength={80} disabled={state.busy} />
-          </label>
-          <button type="submit" className="dsh-ac-primary" disabled={state.busy || !clientId.trim() || !label.trim()}>创建连接</button>
-        </form>
-        <p className="dsh-ac-hint">每个 Agent 使用独立连接身份；连接文件包含凭据，请仅交给对应的本机客户端。</p>
-      </section>
-      {clients.map(client => <ClientPolicy key={client.id} client={client} state={state} store={store} />)}
-      <section className="dsh-ac-card">
-        <h3>交接普通会话</h3>
-        <p className="dsh-ac-hint">选择后明确交接，该 Agent 才能读取并继续这条会话；协作会话不能在 Agent 之间转移。</p>
-        <form className="dsh-ac-inline-form" onSubmit={adopt}>
-          <label className="dsh-ac-field">普通会话
-            <select value={sessionId} onChange={event => setSessionId(event.target.value)} required disabled={state.busy}>
-              <option value="">选择会话</option>
-              {ordinary.map(row => <option key={row.sessionId} value={row.sessionId}>{row.title || row.sessionId}{row.running ? '（执行中）' : ''}</option>)}
-            </select>
-          </label>
-          <label className="dsh-ac-field">交给
-            <select value={recipient} onChange={event => setRecipient(event.target.value)} required disabled={state.busy}>
-              <option value="">选择 Agent</option>
-              {clients.map(client => <option key={client.id} value={client.id}>{client.label || client.id}</option>)}
-            </select>
-          </label>
-          <button type="submit" disabled={state.busy || !sessionId || !recipient}>确认交接</button>
-        </form>
-      </section>
-      <p className="dsh-ac-hint">接管会撤回尚未执行的外部指令，当前工作继续；“停止”单独停止任务。客户端离线时，DSH 已开始的任务仍继续。</p>
-    </>}
-  </main>;
+    <div className="dsh-ac-tabs" role="tablist" aria-label="Agent协作">
+      <button type="button" role="tab" id="dsh-ac-tab-list" aria-controls="dsh-ac-panel-list"
+        aria-selected={tab === 'list'} className="dsh-ac-tab" onClick={() => setTab('list')}>Agent协作列表</button>
+      <button type="button" role="tab" id="dsh-ac-tab-settings" aria-controls="dsh-ac-panel-settings"
+        aria-selected={tab === 'settings'} className="dsh-ac-tab" onClick={() => setTab('settings')}>设置</button>
+    </div>
+    {tab === 'list'
+      ? <div role="tabpanel" id="dsh-ac-panel-list" aria-labelledby="dsh-ac-tab-list">
+        <AgentListTab store={store} openSettings={() => setTab('settings')} openSession={openSession} />
+      </div>
+      : <div role="tabpanel" id="dsh-ac-panel-settings" aria-labelledby="dsh-ac-tab-settings">
+        <ErrorNotice state={state} store={store} />
+        {notice && <p className="dsh-ac-notice" role="status">{notice}</p>}
+        {!state.data && !state.loadError && <p role="status">正在读取协作设置…</p>}
+        {state.data && <>
+          <section className="dsh-ac-card">
+            <h3>添加本机 Agent</h3>
+            <form className="dsh-ac-inline-form" onSubmit={create}>
+              <label className="dsh-ac-field">客户端标识
+                <input value={clientId} onChange={event => setClientId(event.target.value)} placeholder="例如 codex" required
+                  pattern="[a-z][a-z0-9_-]{0,47}" title="1 至 48 位，以小写字母开头，可包含数字、下划线或连字符" disabled={state.busy} />
+              </label>
+              <label className="dsh-ac-field">显示名称
+                <input value={label} onChange={event => setLabel(event.target.value)} placeholder="例如 Codex" required maxLength={80} disabled={state.busy} />
+              </label>
+              <button type="submit" className="dsh-ac-primary" disabled={state.busy || !clientId.trim() || !label.trim()}>创建连接</button>
+            </form>
+            <p className="dsh-ac-hint">每个 Agent 使用独立连接身份；连接文件包含凭据，请仅交给对应的本机客户端。</p>
+          </section>
+          {clients.map(client => <ClientPolicy key={client.id} client={client} state={state} store={store} />)}
+          <section className="dsh-ac-card">
+            <h3>交接普通会话</h3>
+            <p className="dsh-ac-hint">选择后明确交接，该 Agent 才能读取并继续这条会话；协作会话不能在 Agent 之间转移。</p>
+            <form className="dsh-ac-inline-form" onSubmit={adopt}>
+              <label className="dsh-ac-field">普通会话
+                <select value={sessionId} onChange={event => setSessionId(event.target.value)} required disabled={state.busy}>
+                  <option value="">选择会话</option>
+                  {ordinary.map(row => <option key={row.sessionId} value={row.sessionId}>{row.title || row.sessionId}{row.running ? '（执行中）' : ''}</option>)}
+                </select>
+              </label>
+              <label className="dsh-ac-field">交给
+                <select value={recipient} onChange={event => setRecipient(event.target.value)} required disabled={state.busy}>
+                  <option value="">选择 Agent</option>
+                  {clients.map(client => <option key={client.id} value={client.id}>{client.label || client.id}</option>)}
+                </select>
+              </label>
+              <button type="submit" disabled={state.busy || !sessionId || !recipient}>确认交接</button>
+            </form>
+          </section>
+          <p className="dsh-ac-hint">接管会撤回尚未执行的外部指令，当前工作继续；“停止”单独停止任务。客户端离线时，DSH 已开始的任务仍继续。</p>
+        </>}
+      </div>}
+  </div>;
 }
 
-export const inject = ['slots', 'remote', 'layout', 'uiWorkspace'];
+export const inject = ['slots', 'remote', 'uiWorkspace'];
 
 export function apply(ctx) {
   let mount;
@@ -348,14 +377,16 @@ export function apply(ctx) {
   ctx.effect(() => () => store.dispose(), 'agent-collaboration: view polling');
   const face = () => ({
     store,
-    openSettings: () => ctx.layout.selectPanel(PANEL_ID),
-    backToConversation: () => ctx.layout.selectPanel(null),
     openSession: sessionId => ctx.get('uiWorkspace').openSession(sessionId),
   });
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action', id: PANEL_ID, order: 10, inject: face,
-  }, CollaborationSidebar));
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: PANEL_ID, inject: face,
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: PANEL_ID, order: 21, label: () => 'Agent协作', inject: face,
   }, CollaborationSettings));
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+    name: 'settings.section.icon', id: PANEL_ID, order: 21, inject: face,
+  }, CollaborationNavIcon));
+}
+
+function CollaborationNavIcon() {
+  return <Icon />;
 }

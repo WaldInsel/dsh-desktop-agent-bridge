@@ -28,7 +28,8 @@
         "@deepseek-ai/dsh-api-gateway",
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-workspace",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
@@ -43,5 +44,5 @@
     "esbuild": "^0.25.0",
     "zod": "^4.4.3"
   },
-  "engines": { "node": ">=22", "dsh": "0.2.1-rc.2" }
+  "engines": { "node": ">=22", "dsh": "0.3.0-rc.4" }
 }

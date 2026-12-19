@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
 
 const bundle = await build({
-  entryPoints: [new URL('../src/client.jsx', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')],
+  entryPoints: [fileURLToPath(new URL('../src/client.jsx', import.meta.url))],
   bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic',
   loader: { '.css': 'text' },
   plugins: [{
@@ -12,7 +13,7 @@ const bundle = await build({
       builder.onResolve({ filter: /^react(?:\/jsx-runtime)?$/ }, args => ({ path: args.path, namespace: 'react-shim' }));
       builder.onLoad({ filter: /.*/, namespace: 'react-shim' }, () => ({
         contents: `export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx; export const Fragment='fragment';
-          export const useState=value=>[typeof value==='function'?value():value,()=>{}];
+          export const useState=value=>{const q=globalThis.__dshTestState; const next=q&&q.length?q.shift():undefined; return [next===undefined?(typeof value==='function'?value():value):next,()=>{}];};
           export const useEffect=()=>{};
           export const useSyncExternalStore=(_subscribe,getSnapshot)=>getSnapshot();
           export default {createElement:jsx};`,
@@ -146,8 +147,10 @@ test('parent interaction consent defaults off and is included in the existing po
     subscribe() {}, getSnapshot: () => state,
     act: async action => { actions.push(action); return { ok: true }; },
   };
-  const settings = registrations.find(row => row.options.name === 'main');
-  const tree = expand(settings.Component({ store, backToConversation() {} }));
+  const settings = registrations.find(row => row.options.name === 'settings.section');
+  globalThis.__dshTestState = ['settings'];
+  const tree = expand(settings.Component({ store, openSession() {} }));
+  delete globalThis.__dshTestState;
   const toggles = nodes(tree, node => node.type === 'input' && node.props['aria-describedby']?.startsWith('dsh-ac-parent-interactions-'));
   assert.deepEqual(toggles.map(node => node.props.checked), [false, true]);
   assert(toggles.every(node => node.props.disabled === false));
@@ -157,7 +160,9 @@ test('parent interaction consent defaults off and is included in the existing po
   assert.equal(actions[0].clients[1].parentInteractions, true);
   assert.deepEqual(actions[0].clients[0], clients[0]);
   state.busy = true;
-  const busyTree = expand(settings.Component({ store, backToConversation() {} }));
+  globalThis.__dshTestState = ['settings'];
+  const busyTree = expand(settings.Component({ store, openSession() {} }));
+  delete globalThis.__dshTestState;
   assert(nodes(busyTree, node => node.type === 'input' && node.props['aria-describedby']?.startsWith('dsh-ac-parent-interactions-'))
     .every(node => node.props.disabled));
   effects.forEach(dispose => dispose?.());
@@ -177,7 +182,7 @@ test('only changed resource selections drop unavailable grants', () => {
   assert.deepEqual(switched.presets, original.presets);
   assert.deepEqual(switched.models, ['p/current']);
 });
-test('sidebar opens the native session; takeover and stop are independent actions', async () => {
+test('settings list opens the native session; takeover and stop are independent actions', async () => {
   const registrations = [];
   const navigated = [];
   const effects = [];
@@ -189,9 +194,8 @@ test('sidebar opens the native session; takeover and stop are independent action
     get(name) { if (name === 'uiWorkspace') return { openSession(id) { navigated.push(id); } }; throw new Error(name); },
   };
   ui.apply(ctx);
-  assert.deepEqual(registrations.map(row => row.options.name), ['sidebar.footer.action', 'main']);
-  const sidebar = registrations[0];
-  const face = sidebar.options.inject();
+  assert.deepEqual(registrations.map(row => row.options.name), ['settings.section', 'settings.section.icon']);
+  const settings = registrations[0];
   const actions = [];
   const fixture = {
     data: { clients: [{ id: 'codex', label: 'Codex', connected: false }], sessions: [
@@ -200,7 +204,7 @@ test('sidebar opens the native session; takeover and stop are independent action
     busy: false, actionError: '', loadError: '',
   };
   const store = { subscribe() {}, getSnapshot: () => fixture, act: async action => actions.push(action) };
-  const tree = expand(sidebar.Component({ ...face, store, wide: true }));
+  const tree = expand(settings.Component({ store, openSession: id => navigated.push(id) }));
   const buttons = nodes(tree, node => node.type === 'button');
   buttons.find(button => button.props.title?.startsWith('打开原生会话')).props.onClick();
   assert.deepEqual(navigated, ['s1']);

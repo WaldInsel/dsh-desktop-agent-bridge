@@ -102,24 +102,57 @@ export function createHostAdapter(ctx) {
     }
   }
 
+  async function modelCatalog() {
+    const defaultSelection = ctx.agentDefaultModel.currentSelection();
+    const providers = ctx.llm.listProviders();
+    const groups = await Promise.all(providers.map(async provider => {
+      try {
+        const models = await ctx.llm.listModels(provider.id);
+        return await Promise.all(models.map(async definition => {
+          const info = await ctx.llm.resolveModelInfo(provider.id, definition.id);
+          return {
+            provider: provider.id,
+            model: definition.id,
+            label: `${provider.name ?? provider.id} / ${definition.name ?? definition.id}`,
+            reasoningEfforts: info.reasoning?.efforts.map(effort => effort.id) ?? [],
+            default: provider.id === defaultSelection?.provider && definition.id === defaultSelection?.model,
+            ...(info.reasoning?.defaultEffort === undefined ? {} : { defaultReasoningEffort: info.reasoning.defaultEffort }),
+          };
+        }));
+      } catch {
+        return [];
+      }
+    }));
+    return groups.flat();
+  }
+
+  async function sessionIndex() {
+    const query = ctx.get?.('sessionQuery');
+    if (!query || typeof query.listSessions !== 'function') return null;
+    try {
+      const records = await query.listSessions();
+      return records
+        .map(record => ({
+          sessionId: record?.header?.id,
+          createdAt: typeof record?.header?.createdAt === 'number' ? record.header.createdAt : null,
+        }))
+        .filter(row => typeof row.sessionId === 'string' && row.sessionId.length > 0);
+    } catch {
+      return null;
+    }
+  }
+
   async function catalog() {
-    const [workspaceFrame, modelCatalog, presetCatalog, sessionCatalog] = await Promise.all([
+    const [workspaceFrame, models, presetCatalog, sessionCatalog] = await Promise.all([
       first('workspace', 'follow', {}),
-      invoke('session', 'modelCatalog', {}),
+      modelCatalog(),
       invoke('agentPresets', 'list', {}),
       invoke('session', 'list', { _request: {} }),
     ]);
     if (workspaceFrame.type !== 'baseline') fail('workspace.follow returned an incompatible baseline.');
     return {
       workspaces: workspaceFrame.value.items.map(({ workspaceId, path, title }) => ({ workspaceId, path, title })),
-      models: modelCatalog.groups.flatMap(group => group.models.map(model => ({
-        provider: group.id,
-        model: model.id,
-        label: `${group.name ?? group.id} / ${model.name ?? model.id}`,
-        reasoningEfforts: model.reasoning?.efforts.map(effort => effort.id) ?? [],
-        default: group.id === modelCatalog.default?.provider && model.id === modelCatalog.default?.model,
-        ...(model.reasoning?.defaultEffort === undefined ? {} : { defaultReasoningEffort: model.reasoning.defaultEffort }),
-      }))),
+      models,
       presets: presetCatalog.presets.filter(preset => !preset.broken).map(preset => ({
         id: preset.id,
         label: preset.name ?? preset.id,
@@ -153,7 +186,7 @@ export function createHostAdapter(ctx) {
     if (ctx.permissionPresets.current(agent.session) !== 'workspace-write') {
       fail('DSH did not retain the required permission preset.');
     }
-    ctx.sessionController.agents.selectForNextRequest(agent, sessionSelection);
+    selectAgentModel(agent, sessionSelection);
     if (title) await invoke('session', 'rename', { request: { sessionId: created.sessionId, title } });
     await ctx.sessions.flush(agent.session);
     return { sessionId: created.sessionId, preset: presetId, selection: sessionSelection };
@@ -176,11 +209,14 @@ export function createHostAdapter(ctx) {
       model: resolved.model,
       ...(resolved.reasoningEffort === undefined ? {} : { reasoningEffort: resolved.reasoningEffort }),
     };
-    // shortcut: DSH 0.2.1 controller seam; require an explicit adapter update when this method changes.
-    if (typeof ctx.sessionController.agents?.selectForNextRequest !== 'function') {
+    return normalized;
+  }
+
+  function selectAgentModel(agent, selection) {
+    if (typeof agent.model?.select !== 'function') {
       fail('This DSH version lacks the session-only model selection method.');
     }
-    return normalized;
+    agent.model.select(selection);
   }
 
   async function selectModel(sessionId, selection) {
@@ -189,7 +225,7 @@ export function createHostAdapter(ctx) {
     if (agent.status === 'running' || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) {
       fail('Choose the next model after the current turn and pending inputs end.', 'SESSION_BUSY');
     }
-    ctx.sessionController.agents.selectForNextRequest(agent, normalized);
+    selectAgentModel(agent, normalized);
     await ctx.sessions.flush(agent.session);
     return normalized;
   }
@@ -302,7 +338,8 @@ export function createHostAdapter(ctx) {
     if (workspaceFrame.type !== 'baseline') fail('workspace.follow returned an incompatible baseline.');
     const workspace = workspaceFrame.value.items.find(item => item.sessionIds.includes(sessionId));
     if (!workspace) fail('This session is not attached to a DSH workspace.', 'INVALID_WORKSPACE');
-    const selection = state.selection ?? ctx.sessionController.agents.selectionFor(agent).current;
+    const selection = state.selection ?? agent.model?.current?.();
+    if (!selection) fail('This DSH session has no recorded model selection.', 'INVALID_MODEL');
     return {
       workspaceId: workspace.workspaceId,
       workspace: workspace.path,
@@ -541,7 +578,7 @@ export function createHostAdapter(ctx) {
     return { published: !!entry, entry: entry ?? null };
   }
 
-  return { catalog, createWorkspace, create, inspect, send, takeover, cancel, selectModel, adopt,
+  return { catalog, createWorkspace, create, inspect, send, takeover, cancel, selectModel, adopt, sessionIndex,
     setInteractionScope, refreshInteractionScope, ensureInteractions, listInteractions,
     validateInteractionResponse, respondInteraction, dispose, uiStatus };
 }

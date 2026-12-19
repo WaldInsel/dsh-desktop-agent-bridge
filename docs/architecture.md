@@ -32,7 +32,7 @@ HTTPS 终止和隧道由部署方负责，不由插件自动创建。远程接�
 | `src/mcp-server.mjs` | 本机与远程共用的十个 MCP 工具 |
 | `src/mcp.mjs` | 本机 stdio 传输与健康心跳 |
 | `src/remote-mcp.mjs` | 远程接入的 Streamable HTTP 适配器，转发到固定本机身份 |
-| `src/client.jsx` / `src/client.css` | 左侧协作区和用户授权设置 |
+| `src/client.jsx` / `src/client.css` | 设置页「Agent 协作」分区：协作会话列表与用户授权设置 |
 
 内部包名 `dsh-agent-collaboration`、插件 ID `agent-collaboration`、服务 `agentCollaboration` 及原有工具名保留兼容。品牌名不参与身份鉴权。
 
@@ -93,4 +93,4 @@ preparing → queued → running → completed / failed / cancelled / blocked
 
 DSH 自己管理完整原生会话。插件状态使用临时文件加替换写入；这不构成加密存储，也不是跨账号隔离。卸载保留状态与 DSH 会话。
 
-已验证宿主为 Windows 上的 DSH `0.2.1-rc.2`。模型选择使用 `selectForNextRequest`，父交互依赖该版原生事件通道，UI 使用 `sidebar.footer.action` 插槽。这些版本相关接口集中在适配器和 UI 中；不兼容时应明确报错，不回退到修改全局模型、关闭审批或启动另一个 DSH。
+目标宿主为 Windows 上的 DSH `0.3.0-rc.4`：隔离 web profile 验证了安装、模块加载与设置分区渲染，现有桌面宿主完成冒烟（见 README 验证范围）。当前 UI 使用 `settings.section` 插槽；模型选择、权限预设与父交互使用 DSH `0.3.0-rc.4` 的对应接口，此前的 `0.2.1-rc.2` 使用 `sidebar.footer.action` 插槽并完成完整桌面验证。这些版本相关接口集中在适配器和 UI 中；不兼容时应明确报错，不回退到修改全局模型、关闭审批或启动另一个 DSH。

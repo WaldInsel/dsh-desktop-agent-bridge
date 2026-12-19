@@ -105,24 +105,53 @@ function createHostAdapter(ctx) {
       fail("The workspace-write permission preset must use workspace-write confinement and human approval.");
     }
   }
+  async function modelCatalog() {
+    const defaultSelection = ctx.agentDefaultModel.currentSelection();
+    const providers = ctx.llm.listProviders();
+    const groups = await Promise.all(providers.map(async (provider) => {
+      try {
+        const models = await ctx.llm.listModels(provider.id);
+        return await Promise.all(models.map(async (definition) => {
+          const info = await ctx.llm.resolveModelInfo(provider.id, definition.id);
+          return {
+            provider: provider.id,
+            model: definition.id,
+            label: `${provider.name ?? provider.id} / ${definition.name ?? definition.id}`,
+            reasoningEfforts: info.reasoning?.efforts.map((effort) => effort.id) ?? [],
+            default: provider.id === defaultSelection?.provider && definition.id === defaultSelection?.model,
+            ...info.reasoning?.defaultEffort === void 0 ? {} : { defaultReasoningEffort: info.reasoning.defaultEffort }
+          };
+        }));
+      } catch {
+        return [];
+      }
+    }));
+    return groups.flat();
+  }
+  async function sessionIndex() {
+    const query = ctx.get?.("sessionQuery");
+    if (!query || typeof query.listSessions !== "function") return null;
+    try {
+      const records = await query.listSessions();
+      return records.map((record2) => ({
+        sessionId: record2?.header?.id,
+        createdAt: typeof record2?.header?.createdAt === "number" ? record2.header.createdAt : null
+      })).filter((row) => typeof row.sessionId === "string" && row.sessionId.length > 0);
+    } catch {
+      return null;
+    }
+  }
   async function catalog() {
-    const [workspaceFrame, modelCatalog, presetCatalog, sessionCatalog] = await Promise.all([
+    const [workspaceFrame, models, presetCatalog, sessionCatalog] = await Promise.all([
       first("workspace", "follow", {}),
-      invoke("session", "modelCatalog", {}),
+      modelCatalog(),
       invoke("agentPresets", "list", {}),
       invoke("session", "list", { _request: {} })
     ]);
     if (workspaceFrame.type !== "baseline") fail("workspace.follow returned an incompatible baseline.");
     return {
       workspaces: workspaceFrame.value.items.map(({ workspaceId, path, title }) => ({ workspaceId, path, title })),
-      models: modelCatalog.groups.flatMap((group) => group.models.map((model) => ({
-        provider: group.id,
-        model: model.id,
-        label: `${group.name ?? group.id} / ${model.name ?? model.id}`,
-        reasoningEfforts: model.reasoning?.efforts.map((effort) => effort.id) ?? [],
-        default: group.id === modelCatalog.default?.provider && model.id === modelCatalog.default?.model,
-        ...model.reasoning?.defaultEffort === void 0 ? {} : { defaultReasoningEffort: model.reasoning.defaultEffort }
-      }))),
+      models,
       presets: presetCatalog.presets.filter((preset) => !preset.broken).map((preset) => ({
         id: preset.id,
         label: preset.name ?? preset.id,
@@ -154,7 +183,7 @@ function createHostAdapter(ctx) {
     if (ctx.permissionPresets.current(agent.session) !== "workspace-write") {
       fail("DSH did not retain the required permission preset.");
     }
-    ctx.sessionController.agents.selectForNextRequest(agent, sessionSelection);
+    selectAgentModel(agent, sessionSelection);
     if (title) await invoke("session", "rename", { request: { sessionId: created.sessionId, title } });
     await ctx.sessions.flush(agent.session);
     return { sessionId: created.sessionId, preset: presetId, selection: sessionSelection };
@@ -176,10 +205,13 @@ function createHostAdapter(ctx) {
       model: resolved.model,
       ...resolved.reasoningEffort === void 0 ? {} : { reasoningEffort: resolved.reasoningEffort }
     };
-    if (typeof ctx.sessionController.agents?.selectForNextRequest !== "function") {
+    return normalized;
+  }
+  function selectAgentModel(agent, selection) {
+    if (typeof agent.model?.select !== "function") {
       fail("This DSH version lacks the session-only model selection method.");
     }
-    return normalized;
+    agent.model.select(selection);
   }
   async function selectModel(sessionId, selection) {
     const normalized = await validateSelection(selection, (await catalog()).models);
@@ -187,7 +219,7 @@ function createHostAdapter(ctx) {
     if (agent.status === "running" || agent.inbox.nextTurn.length || agent.inbox.nextStep.length) {
       fail("Choose the next model after the current turn and pending inputs end.", "SESSION_BUSY");
     }
-    ctx.sessionController.agents.selectForNextRequest(agent, normalized);
+    selectAgentModel(agent, normalized);
     await ctx.sessions.flush(agent.session);
     return normalized;
   }
@@ -295,7 +327,8 @@ function createHostAdapter(ctx) {
     if (workspaceFrame.type !== "baseline") fail("workspace.follow returned an incompatible baseline.");
     const workspace = workspaceFrame.value.items.find((item) => item.sessionIds.includes(sessionId));
     if (!workspace) fail("This session is not attached to a DSH workspace.", "INVALID_WORKSPACE");
-    const selection = state.selection ?? ctx.sessionController.agents.selectionFor(agent).current;
+    const selection = state.selection ?? agent.model?.current?.();
+    if (!selection) fail("This DSH session has no recorded model selection.", "INVALID_MODEL");
     return {
       workspaceId: workspace.workspaceId,
       workspace: workspace.path,
@@ -534,6 +567,7 @@ function createHostAdapter(ctx) {
     cancel,
     selectModel,
     adopt,
+    sessionIndex,
     setInteractionScope,
     refreshInteractionScope,
     ensureInteractions,
@@ -20284,6 +20318,7 @@ var actionSchema = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("takeover"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("release"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("stop"), sessionId: id }).strict(),
+  external_exports.object({ type: external_exports.literal("delete"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("adopt"), sessionId: id, clientId }).strict(),
   external_exports.object({ type: external_exports.literal("save-policy"), clients: external_exports.array(clientPolicySchema).max(100) }).strict(),
   external_exports.object({ type: external_exports.literal("create-client"), id: clientId, label: external_exports.string().min(1).max(80) }).strict()
@@ -20675,6 +20710,12 @@ ${run.task}`,
     await this.refresh();
     return this.result(this.ownedRun(principal, runId));
   }
+  async findTask(principal, requestId) {
+    this.client(principal);
+    const run = this.state.runs.find((r) => r.principal === principal && r.requestId === requestId);
+    if (!run) return { found: false, requestId };
+    return { found: true, requestId, task: await this.result(run) };
+  }
   async wait(principal, runId, seconds = 20) {
     const until = Date.now() + Math.min(25, Math.max(0, seconds)) * 1e3;
     let value;
@@ -20706,7 +20747,7 @@ ${run.task}`,
       if (!active || !current.running) {
         fail2("NO_ACTIVE_TASK", "\u8865\u5145\u53EA\u7528\u4E8E\u6B63\u5728\u6267\u884C\u7684\u534F\u4F5C\u4EFB\u52A1\uFF1B\u65B0\u4E00\u8F6E\u8BF7\u4F7F\u7528 dsh_start_task\uFF0C\u4EE5\u9075\u5B88\u9879\u76EE\u6392\u961F\u3002");
       }
-      const op = { id: randomUUID2(), principal, requestId: input2.requestId, fingerprint: fingerprint(input2), status: "unknown" };
+      const op = { id: randomUUID2(), principal, requestId: input2.requestId, sessionId: input2.sessionId, fingerprint: fingerprint(input2), status: "unknown" };
       this.state.messages.push(op);
       await this.save();
       await this.adapter.send(input2.sessionId, {
@@ -20823,6 +20864,16 @@ ${input2.text}`,
   }
   async snapshot() {
     await this.refresh();
+    const catalog = await this.adapter.catalog();
+    const index = await this.adapter.sessionIndex?.();
+    const known = new Map(index ? index.map((row) => [row.sessionId, row]) : []);
+    const runTimes = /* @__PURE__ */ new Map();
+    for (const run of this.state.runs) {
+      const time3 = Date.parse(run.createdAt || "");
+      if (!Number.isFinite(time3)) continue;
+      const current = runTimes.get(run.sessionId);
+      if (current === void 0 || time3 < current) runTimes.set(run.sessionId, time3);
+    }
     return {
       version: VERSION,
       clients: this.state.clients.map(({ tokenHash, ...c }) => ({
@@ -20830,9 +20881,16 @@ ${input2.text}`,
         lastSeen: this.lastSeen.get(c.id) ?? null,
         connected: Date.now() - (this.lastSeen.get(c.id) ?? 0) < 45e3
       })),
-      sessions: this.state.sessions,
+      sessions: this.state.sessions.map((session) => {
+        const record2 = known.get(session.sessionId);
+        return {
+          ...session,
+          missing: Boolean(index) && !record2,
+          createdAt: typeof record2?.createdAt === "number" ? record2.createdAt : typeof session.createdAt === "number" ? session.createdAt : runTimes.get(session.sessionId) ?? null
+        };
+      }),
       runs: this.state.runs.map(({ task, fingerprint: fingerprint2, ...r }) => r),
-      catalog: await this.adapter.catalog(),
+      catalog,
       policy: { clients: this.state.clients.map(({ id: id2, label, workspaceIds, presets, models, parentInteractions }) => clientPolicySchema.parse({ id: id2, label, workspaceIds, presets, models, parentInteractions })) }
     };
   }
@@ -20896,6 +20954,24 @@ ${input2.text}`,
         await this.save();
         return { adopted: true };
       }
+      if (request.type === "delete") {
+        const stale = this.state.sessions.find((s) => s.sessionId === request.sessionId);
+        if (!stale) fail2("SESSION_NOT_FOUND", "\u534F\u4F5C\u4F1A\u8BDD\u4E0D\u5B58\u5728\u3002");
+        const index = await this.adapter.sessionIndex?.();
+        if (!index) fail2("SESSION_CHECK_UNAVAILABLE", "\u65E0\u6CD5\u786E\u8BA4\u539F\u4F1A\u8BDD\u72B6\u6001\uFF0C\u672A\u5220\u9664\u534F\u4F5C\u8BB0\u5F55\uFF1B\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+        if (index.some((row) => row.sessionId === request.sessionId)) {
+          fail2("SESSION_STILL_EXISTS", "\u539F\u4F1A\u8BDD\u4ECD\u7136\u5B58\u5728\uFF0C\u4E0D\u80FD\u5220\u9664\u534F\u4F5C\u8BB0\u5F55\u3002");
+        }
+        this.state.sessions = this.state.sessions.filter((s) => s.sessionId !== request.sessionId);
+        this.state.runs = this.state.runs.filter((run) => run.sessionId !== request.sessionId);
+        this.state.messages = this.state.messages.filter((message) => message.sessionId !== request.sessionId);
+        if (Array.isArray(this.state.interactionReplies)) {
+          this.state.interactionReplies = this.state.interactionReplies.filter((reply) => reply.sessionId !== request.sessionId);
+        }
+        await this.save();
+        await this.adapter.refreshInteractionScope?.();
+        return { deleted: true };
+      }
       const session = this.state.sessions.find((s) => s.sessionId === request.sessionId);
       if (!session) fail2("SESSION_NOT_FOUND", "\u534F\u4F5C\u4F1A\u8BDD\u4E0D\u5B58\u5728\u3002");
       if (request.type === "takeover") {
@@ -20940,6 +21016,7 @@ function assistantText(data) {
 import { createServer } from "node:http";
 var envelope = external_exports.object({ method: external_exports.string().min(1).max(50), params: external_exports.record(external_exports.string(), external_exports.unknown()).default({}) }).strict();
 var runRequest = external_exports.object({ runId: external_exports.string().min(1).max(200) }).strict();
+var lookup = external_exports.object({ requestId: external_exports.string().min(1).max(200) }).strict();
 var waitRequest = runRequest.extend({ seconds: external_exports.number().min(0).max(25).default(20) });
 async function startHttp(broker) {
   let expectedHost;
@@ -20994,6 +21071,9 @@ async function startHttp(broker) {
         case "get":
           result = await broker.get(principal, runRequest.parse(params).runId);
           break;
+        case "find":
+          result = await broker.findTask(principal, lookup.parse(params).requestId);
+          break;
         case "wait": {
           const p = waitRequest.parse(params);
           result = await broker.wait(principal, p.runId, p.seconds);
@@ -21043,7 +21123,7 @@ async function startHttp(broker) {
 
 // src/host.mjs
 var name = "agent-collaboration";
-var inject = ["typert", "connection", "typertGateway", "sessionController", "sessions", "agents", "permissionPresets", "llm"];
+var inject = ["typert", "connection", "typertGateway", "sessionController", "sessions", "sessionQuery", "agents", "permissionPresets", "llm", "agentDefaultModel"];
 var Config = Schema.object({
   stateDirectory: Schema.string().default(join2(homedir(), ".dsh", "agent-collaboration")).description("\u534F\u4F5C\u6570\u636E\u4E0E\u672C\u673A\u63A5\u5165\u51ED\u636E\u76EE\u5F55"),
   initialWorkspace: Schema.string().default("").description("\u9996\u6B21\u521D\u59CB\u5316\u65F6\u521B\u5EFA\u5E76\u6388\u6743\u7ED9 Codex \u7684\u5DE5\u4F5C\u533A\uFF1B\u7559\u7A7A\u5219\u5728\u534F\u4F5C\u8BBE\u7F6E\u4E2D\u914D\u7F6E")
@@ -21098,9 +21178,16 @@ function apply(ctx, config2) {
       await lock.writeFile(String(process.pid));
       broker = await new Broker(adapter, config2.stateDirectory).init();
       if (config2.initialWorkspace && broker.state.clients.length === 0) {
-        await adapter.createWorkspace(config2.initialWorkspace);
-        const catalog = await adapter.catalog();
-        const workspace = catalog.workspaces.find((w) => w.path.replaceAll("\\", "/").toLowerCase() === config2.initialWorkspace.replaceAll("\\", "/").toLowerCase());
+        const pathKey = (path) => process.platform === "win32" ? path.replaceAll("\\", "/").toLowerCase() : path;
+        const matches = (workspace2) => typeof workspace2.path === "string" && pathKey(workspace2.path) === pathKey(config2.initialWorkspace);
+        let catalog = await adapter.catalog();
+        if (!catalog.workspaces.some(matches)) {
+          await adapter.createWorkspace(config2.initialWorkspace);
+          catalog = await adapter.catalog();
+        }
+        const candidates = catalog.workspaces.filter(matches);
+        if (candidates.length !== 1) throw new Error("\u521D\u59CB\u5DE5\u4F5C\u533A\u672A\u552F\u4E00\u5339\u914D\uFF0C\u672A\u6388\u6743\u4EFB\u4F55\u8D44\u6E90\u3002");
+        const [workspace] = candidates;
         const model = catalog.models.find((m) => m.default);
         const preset = catalog.presets.find((p) => p.default);
         if (!workspace || !model || !preset) throw new Error("\u65E0\u6CD5\u786E\u5B9A\u521D\u59CB\u5DE5\u4F5C\u533A\u3001\u9ED8\u8BA4\u6A21\u578B\u6216\u80FD\u529B\u5305\uFF1B\u672A\u6388\u6743\u4EFB\u4F55\u8D44\u6E90\u3002");
