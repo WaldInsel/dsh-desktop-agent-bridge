@@ -4,13 +4,13 @@
 
 Delegate work from Codex, Hermes, Grok Bot, or another MCP client to an **already running DeepSeek Harness desktop application**. Watch native conversations, add instructions, approve operations, take control, or stop work in the same DSH window.
 
-This is an independent third-party plugin, not affiliated with DeepSeek AI. Version `0.1.1` is a preview. **Windows with DSH `0.2.1-rc.2`** is the verified host combination; other systems and DSH versions are unverified.
+This is an independent third-party plugin, not affiliated with DeepSeek AI. Version `0.1.1` is a preview. **Windows with DSH `0.3.0-rc.4`** is the target host combination (pinned by `engines.dsh`). Installation, host and client module loading, and rendering of the **Agent collaboration** section in Settings were verified in an isolated web profile; desktop smoke results are in [Verification and limits](#verification-and-limits). Other systems and DSH versions are unverified.
 
 **Local stdio connections require no domain, server, or public service.** A cloud parent agent that cannot reach a local process needs a reachable HTTPS endpoint. A managed tunnel or self-hosted HTTPS can provide it; buying a domain or VPS is not required. Managed tunnels are an optional deployment suggestion, not an integrated or tested one-click feature. Default installation configures only the local plugin; it installs no new service, creates no account, and initiates no paid service.
 
 ## Features
 
-- An **Agent collaboration** area below the workspace list, grouping multiple sessions by external client.
+- An **Agent collaboration** section in DSH **Settings**, grouping collaboration sessions by external client, allowing takeover or release, and opening the native conversation.
 - Per-client credentials, session ownership, and user-selected workspaces, existing capability presets, and models.
 - Session-specific model and supported reasoning-effort selection.
 - Native DSH conversations, tools, permissions, and human interaction; no second headless or web DSH process.
@@ -21,7 +21,7 @@ Capability presets reuse existing DSH compositions, including their skills and M
 
 ## Install directly in DSH
 
-The verified host is **DSH Desktop `0.2.1-rc.2`**. Finish or stop active collaboration tasks, then open **Plugins → Add plugin** in the DSH sidebar. Enter:
+The target host is **DSH `0.3.0-rc.4`**. Finish or stop active collaboration tasks, then open **Plugins → Add plugin** in the DSH sidebar. Enter:
 
 ```text
 https://github.com/WaldInsel/dsh-desktop-agent-bridge
@@ -29,13 +29,13 @@ https://github.com/WaldInsel/dsh-desktop-agent-bridge
 
 Select **Install**, enable `dsh-agent-collaboration` if prompted, then **fully exit and restart DSH**. DSH manages this installation; you do not need to build the repository or run its legacy offline installer first. To pin reviewed code, use `github:WaldInsel/dsh-desktop-agent-bridge#<full-commit-sha>` after checking that the commit has been pushed. The Git repository includes prebuilt `dist/` files and bundled dependency licenses, so installation needs no permission to run a repository `prepare`/build script. The plugin runs inside the existing desktop host.
 
-The same field also accepts an **absolute local directory path** containing `package.json`, `cordis.patch.yml`, and `dist/`, such as `C:\Projects\dsh-desktop-agent-bridge`. That route is useful for development or offline installation. Review the source before installing any plugin: its code runs with your DSH user's permissions. See the [official DSH bundle installation guide](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/docs/user/develop/basic/publish.md).
+The same field also accepts an **absolute local directory path** containing `package.json`, `cordis.patch.yml`, and `dist/`, such as `C:\Projects\dsh-desktop-agent-bridge`. That route is useful for development or offline installation. Review the source before installing any plugin: its code runs with your DSH user's permissions. See the [official DSH bundle installation guide](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.4/docs/user/develop/basic/publish.md).
 
 **If you previously used `scripts/install-local.mjs`, do not install over it.** First follow [migrate a legacy installation](#migrate-a-legacy-installation) to remove its manually managed layer while preserving state and credentials.
 
 ### Connect an external agent
 
-1. After restart, confirm the **Agent collaboration** area appears and open **Agent collaboration → Settings**.
+1. After restart, open DSH **Settings** and confirm the **Agent collaboration** section appears. It opens on the **Agent collaboration list** tab; switch to **Settings** to create clients, grant resources, and hand off ordinary sessions.
 2. Create separate identities for Codex, Hermes, or other clients. Grant each only the intended workspaces, existing capability presets, and models. New identities have no resource grants.
 3. Use each client's displayed `client-<id>.json` connection-file path. It contains a token; reference the file locally instead of pasting its contents into a chat or repository.
 4. Configure the local MCP client to launch the stdio bridge. **That external command needs Node.js 22+ on the system PATH**; the DSH plugin-page installation itself is managed by DSH.
@@ -130,7 +130,7 @@ The native DSH UI remains available. Its first valid answer wins. Takeover, stop
 
 ## Verification and limits
 
-Windows + DSH `0.2.1-rc.2` has been tested against the existing desktop host for task creation, continuation, result retrieval, UI, takeover/release/stop, and native approvals. Parent-chat approval and question forwarding has completed a human round trip in **Codex only**; Grok/Hermes have interface and cross-identity rejection checks for that feature, not a human round-trip acceptance test.
+On **Windows + DSH `0.3.0-rc.4`**, an isolated web profile verified local-directory installation, configuration parsing, host prebuilt entry loading, client module injection, and rendering of the **Agent collaboration** Settings section. The desktop takeover/release manual re-check on this version is still pending. The previous desktop host **DSH `0.2.1-rc.2`** completed task creation, continuation, result retrieval, UI, takeover/release/stop, and native approvals. Parent-chat approval and question forwarding has completed a human round trip in **Codex only**; Grok/Hermes have interface and cross-identity rejection checks for that feature, not a human round-trip acceptance test.
 
 The previous optimized `0.1.0` build has been installed in the existing DSH Desktop app and completed a real same-session two-turn task, takeover/release/stop, parent-agent question answering, one-time approval, and rejection. Verify the GitHub plugin-page installation path separately from those feature checks; after installing, call `dsh_health` and `dsh_catalog` and inspect the native session.
 
