@@ -35,6 +35,7 @@ async function fixture(t) {
       return { sessionId };
     },
     async inspect(id) { return structuredClone(views.get(id)); },
+    async sessionIndex() { return [...views.keys()].map(sessionId => ({ sessionId })); },
     async send(sessionId, input) {
       calls.push({ type: 'send', sessionId, input });
       append(sessionId, 'user/message', { id: input.messageId, source: input.source });
@@ -556,4 +557,37 @@ test('native resolution and completed tasks invalidate pending parent requests',
   f.finish(f.run.sessionId);
   await assert.rejects(f.broker.interactions('codex', f.run.runId), { code: 'INTERACTION_RUN_INACTIVE' });
   assert.equal(f.calls.filter(call => call.type === 'interaction').length, 0);
+});
+
+test('deleting a stale session keeps identical supplement requestIds from other sessions and clients', async t => {
+  const f = await fixture(t);
+  const codexRun = await f.broker.start('codex', f.input('shared'));
+  f.finish(codexRun.sessionId);
+  await f.broker.refresh();
+  const third = await f.broker.start('codex', f.input('third', { workspaceId: 'two' }));
+  const supplement = { requestId: 'shared', sessionId: third.sessionId, text: '补充限制', mode: 'steer' };
+  const accepted = await f.broker.send('codex', supplement);
+  const hermesRun = await f.broker.start('hermes', f.input('hermes-task'));
+  const hermesSupplement = { requestId: 'shared', sessionId: hermesRun.sessionId, text: '另一客户端的补充', mode: 'steer' };
+  const hermesAccepted = await f.broker.send('hermes', hermesSupplement);
+  const sends = f.calls.filter(call => call.type === 'send').length;
+  f.views.delete(codexRun.sessionId);
+  await f.broker.action({ type: 'delete', sessionId: codexRun.sessionId });
+  assert.equal(f.broker.state.messages.some(message => message.principal === 'codex' && message.sessionId === third.sessionId && message.requestId === 'shared'), true);
+  assert.equal(f.broker.state.messages.some(message => message.principal === 'hermes' && message.sessionId === hermesRun.sessionId && message.requestId === 'shared'), true);
+  assert.deepEqual(await f.broker.send('codex', supplement), accepted);
+  assert.deepEqual(await f.broker.send('hermes', hermesSupplement), hermesAccepted);
+  assert.equal(f.calls.filter(call => call.type === 'send').length, sends);
+});
+
+test('deleting a stale session removes its own message records but retains unidentifiable legacy records', async t => {
+  const f = await fixture(t);
+  const run = await f.broker.start('codex', f.input('task'));
+  const supplement = { requestId: 'supplement', sessionId: run.sessionId, text: '补充限制', mode: 'steer' };
+  await f.broker.send('codex', supplement);
+  f.broker.state.messages.push({ id: 'legacy-message', principal: 'codex', requestId: 'legacy', fingerprint: 'legacy', status: 'accepted' });
+  f.views.delete(run.sessionId);
+  await f.broker.action({ type: 'delete', sessionId: run.sessionId });
+  assert.equal(f.broker.state.messages.some(message => message.sessionId === run.sessionId), false);
+  assert.equal(f.broker.state.messages.some(message => message.id === 'legacy-message'), true);
 });

@@ -311,7 +311,7 @@ export class Broker {
       if (!active || !current.running) {
         fail('NO_ACTIVE_TASK', '补充只用于正在执行的协作任务；新一轮请使用 dsh_start_task，以遵守项目排队。');
       }
-      const op = { id: randomUUID(), principal, requestId: input.requestId, fingerprint: fingerprint(input), status: 'unknown' };
+      const op = { id: randomUUID(), principal, requestId: input.requestId, sessionId: input.sessionId, fingerprint: fingerprint(input), status: 'unknown' };
       this.state.messages.push(op);
       await this.save();
       await this.adapter.send(input.sessionId, {
@@ -509,11 +509,9 @@ export class Broker {
         if (index.some(row => row.sessionId === request.sessionId)) {
           fail('SESSION_STILL_EXISTS', '原会话仍然存在，不能删除协作记录。');
         }
-        const requestIds = new Set(this.state.runs.filter(run => run.sessionId === request.sessionId)
-          .map(run => run.requestId).filter(Boolean));
         this.state.sessions = this.state.sessions.filter(s => s.sessionId !== request.sessionId);
         this.state.runs = this.state.runs.filter(run => run.sessionId !== request.sessionId);
-        this.state.messages = this.state.messages.filter(message => !requestIds.has(message.requestId));
+        this.state.messages = this.state.messages.filter(message => message.sessionId !== request.sessionId);
         if (Array.isArray(this.state.interactionReplies)) {
           this.state.interactionReplies = this.state.interactionReplies.filter(reply => reply.sessionId !== request.sessionId);
         }

@@ -20747,7 +20747,7 @@ ${run.task}`,
       if (!active || !current.running) {
         fail2("NO_ACTIVE_TASK", "\u8865\u5145\u53EA\u7528\u4E8E\u6B63\u5728\u6267\u884C\u7684\u534F\u4F5C\u4EFB\u52A1\uFF1B\u65B0\u4E00\u8F6E\u8BF7\u4F7F\u7528 dsh_start_task\uFF0C\u4EE5\u9075\u5B88\u9879\u76EE\u6392\u961F\u3002");
       }
-      const op = { id: randomUUID2(), principal, requestId: input2.requestId, fingerprint: fingerprint(input2), status: "unknown" };
+      const op = { id: randomUUID2(), principal, requestId: input2.requestId, sessionId: input2.sessionId, fingerprint: fingerprint(input2), status: "unknown" };
       this.state.messages.push(op);
       await this.save();
       await this.adapter.send(input2.sessionId, {
@@ -20962,10 +20962,9 @@ ${input2.text}`,
         if (index.some((row) => row.sessionId === request.sessionId)) {
           fail2("SESSION_STILL_EXISTS", "\u539F\u4F1A\u8BDD\u4ECD\u7136\u5B58\u5728\uFF0C\u4E0D\u80FD\u5220\u9664\u534F\u4F5C\u8BB0\u5F55\u3002");
         }
-        const requestIds = new Set(this.state.runs.filter((run) => run.sessionId === request.sessionId).map((run) => run.requestId).filter(Boolean));
         this.state.sessions = this.state.sessions.filter((s) => s.sessionId !== request.sessionId);
         this.state.runs = this.state.runs.filter((run) => run.sessionId !== request.sessionId);
-        this.state.messages = this.state.messages.filter((message) => !requestIds.has(message.requestId));
+        this.state.messages = this.state.messages.filter((message) => message.sessionId !== request.sessionId);
         if (Array.isArray(this.state.interactionReplies)) {
           this.state.interactionReplies = this.state.interactionReplies.filter((reply) => reply.sessionId !== request.sessionId);
         }
