@@ -15,6 +15,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('takeover'), sessionId: id }).strict(),
   z.object({ type: z.literal('release'), sessionId: id }).strict(),
   z.object({ type: z.literal('stop'), sessionId: id }).strict(),
+  z.object({ type: z.literal('delete'), sessionId: id }).strict(),
   z.object({ type: z.literal('adopt'), sessionId: id, clientId }).strict(),
   z.object({ type: z.literal('save-policy'), clients: z.array(clientPolicySchema).max(100) }).strict(),
   z.object({ type: z.literal('create-client'), id: clientId, label: z.string().min(1).max(80) }).strict(),

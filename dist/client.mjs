@@ -19774,6 +19774,7 @@ var actionSchema = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("takeover"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("release"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("stop"), sessionId: id }).strict(),
+  external_exports.object({ type: external_exports.literal("delete"), sessionId: id }).strict(),
   external_exports.object({ type: external_exports.literal("adopt"), sessionId: id, clientId }).strict(),
   external_exports.object({ type: external_exports.literal("save-policy"), clients: external_exports.array(clientPolicySchema).max(100) }).strict(),
   external_exports.object({ type: external_exports.literal("create-client"), id: clientId, label: external_exports.string().min(1).max(80) }).strict()
@@ -19947,18 +19948,32 @@ body[data-dsh-claude-style][data-dsh-claude-footer-takeover]
 }
 .dsh-ac-session[data-control=user] .dsh-ac-row-actions button:first-child { color: var(--ac-accent); }
 .dsh-ac .dsh-ac-row-actions .dsh-ac-stop { color: var(--dsw-alias-state-error-primary, #e28b8b); }
+.dsh-ac .dsh-ac-row-actions .dsh-ac-delete { color: var(--dsw-alias-state-error-primary, #e28b8b); }
+.dsh-ac-session[data-missing=true] { border-style: dashed; }
+.dsh-ac-session[data-missing=true] .dsh-ac-status { color: var(--dsw-alias-state-error-primary, #e28b8b); }
 .dsh-ac-empty { color: var(--ac-muted); font-size: 11px; padding: 7px; margin: 0; }
 .dsh-ac-empty button { border: 0; padding: 1px 4px; color: var(--ac-accent); }
 .dsh-ac-error { padding: 8px 10px; margin: 5px 0; border: 1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary, #e28b8b) 40%, transparent); border-radius: 7px; color: var(--dsw-alias-state-error-primary, #e28b8b); overflow-wrap: anywhere; font-size: 12px; }
 .dsh-ac-error button { margin: 4px 0 0 6px; }
 .dsh-ac-rail { display: flex; justify-content: center; padding: 4px; }
-.dsh-ac-settings { height: 100%; width: 100%; min-height: 0; overflow-y: auto; padding: calc(var(--dsh-frame-top-clearance, 0px) + 20px) clamp(20px, 4vw, 48px) 36px; font-size: 13px; }
-.dsh-ac-settings > * { max-width: 1050px; margin-left: auto; margin-right: auto; }
-.dsh-ac-page-heading { margin-bottom: 24px; }
-.dsh-ac-page-heading > button { border: 0; padding-left: 0; color: var(--ac-muted); }
-.dsh-ac h2 { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 600; margin: 15px 0 7px; }
-.dsh-ac h2 svg { width: 23px; height: 23px; }
-.dsh-ac-page-heading p { margin: 0; color: var(--ac-muted); font-size: 13px; }
+.dsh-ac-settings { width: 100%; max-width: 1050px; padding: 4px 0 24px; font-size: 13px; }
+.dsh-ac-settings-heading { margin-bottom: 4px; }
+.dsh-ac-settings-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; font-weight: 500; line-height: 24px; }
+.dsh-ac-settings-heading h2 svg { width: 18px; height: 18px; flex: none; }
+.dsh-ac-settings-heading p { margin: 0; color: var(--ac-muted); font-size: 13px; line-height: 1.6; }
+.dsh-ac-tabs { display: flex; align-items: center; gap: 4px; margin: 14px 0 16px; border-bottom: 1px solid var(--ac-border); }
+.dsh-ac .dsh-ac-tab { border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 12px; margin-bottom: -1px; color: var(--ac-muted); font-size: 13px; line-height: 20px; background: transparent; }
+.dsh-ac .dsh-ac-tab:hover:not(:disabled) { background: var(--ac-hover); }
+.dsh-ac .dsh-ac-tab[aria-selected=true] { color: var(--ac-text); border-bottom-color: var(--ac-accent); font-weight: 600; }
+.dsh-ac-list { min-height: 44px; }
+.dsh-ac-group + .dsh-ac-group { margin-top: 6px; }
+.dsh-ac-group-header { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 2px 0; }
+.dsh-ac .dsh-ac-group-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; border: 0; padding: 3px 2px; text-align: left; }
+.dsh-ac-triangle { display: inline-block; flex: none; width: 10px; color: var(--ac-muted); font-size: 11px; line-height: 1; transition: transform .12s ease; }
+.dsh-ac-group-toggle[aria-expanded=false] .dsh-ac-triangle { transform: rotate(-90deg); }
+.dsh-ac .dsh-ac-sort { margin-left: auto; flex: none; border: 0; padding: 4px 6px; color: var(--ac-muted); font-size: 12px; white-space: nowrap; }
+.dsh-ac-group-body { padding: 2px 0 2px 16px; }
+.dsh-ac-group-body ul { list-style: none; padding: 0; margin: 0; }
 .dsh-ac-card { padding: 18px; margin-bottom: 15px; border: 1px solid var(--ac-border); border-radius: 10px; background: var(--dsw-alias-bg-layer-2, transparent); }
 .dsh-ac-card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
 .dsh-ac-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -20011,6 +20026,7 @@ var STATUS = {
   cancelled: "\u5DF2\u505C\u6B62",
   canceled: "\u5DF2\u505C\u6B62",
   interrupted: "\u5DF2\u4E2D\u65AD",
+  missing: "\u672A\u627E\u5230",
   idle: "\u7A7A\u95F2"
 };
 function statusLabel(status) {
@@ -20121,26 +20137,42 @@ function Connection({ client }) {
   ] });
 }
 function SessionRow({ session, run, store, busy, openSession }) {
-  const status = run?.status || session.status;
+  const missing = session.missing === true;
+  const status = missing ? "missing" : run?.status || session.status;
   const human = session.control === "user";
+  const displayTitle = session.title || "\u672A\u547D\u540D\u534F\u4F5C\u4F1A\u8BDD";
   const error62 = run?.error && (typeof run.error === "string" ? run.error : run.error.message || "\u4EFB\u52A1\u6267\u884C\u5931\u8D25");
-  const description = `\u6253\u5F00\u539F\u751F\u4F1A\u8BDD\uFF1A${session.title || session.sessionId}\uFF1B${statusLabel(status)}${human ? "\uFF1B\u4F60\u5DF2\u63A5\u7BA1" : ""}${error62 ? `\uFF1B${error62}` : ""}`;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "dsh-ac-session", "data-control": session.control, children: [
+  const description = missing ? `\u534F\u4F5C\u4F1A\u8BDD\u5DF2\u4E0D\u5B58\u5728\uFF1A${displayTitle}` : `\u6253\u5F00\u539F\u751F\u4F1A\u8BDD\uFF1A${displayTitle}\uFF1B${statusLabel(status)}${human ? "\uFF1B\u4F60\u5DF2\u63A5\u7BA1" : ""}${error62 ? `\uFF1B${error62}` : ""}`;
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { className: "dsh-ac-session", "data-control": session.control, "data-missing": missing ? "true" : void 0, children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
       "button",
       {
         type: "button",
         className: "dsh-ac-session-open",
-        onClick: () => openSession(session.sessionId),
+        disabled: missing,
+        onClick: () => {
+          if (!missing) openSession(session.sessionId);
+        },
         title: description,
         "aria-label": description,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-title", children: session.title || "\u672A\u547D\u540D\u534F\u4F5C\u4F1A\u8BDD" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-title", children: displayTitle }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-status", "data-state": status, children: statusLabel(status) })
         ]
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-row-actions", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-ac-row-actions", children: missing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+      "button",
+      {
+        type: "button",
+        className: "dsh-ac-delete",
+        disabled: busy,
+        onClick: () => void store.act({ type: "delete", sessionId: session.sessionId }),
+        title: "\u5220\u9664\u5DF2\u5931\u6548\u7684\u534F\u4F5C\u8BB0\u5F55\uFF1B\u4E0D\u4F1A\u5F71\u54CD\u5176\u4ED6\u4F1A\u8BDD",
+        "aria-label": `\u5220\u9664\u5DF2\u5931\u6548\u7684\u534F\u4F5C\u8BB0\u5F55\uFF1A${displayTitle}`,
+        children: "\u5220\u9664"
+      }
+    ) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         "button",
         {
@@ -20164,52 +20196,63 @@ function SessionRow({ session, run, store, busy, openSession }) {
           children: "\u505C\u6B62"
         }
       )
-    ] })
+    ] }) })
   ] });
 }
-function CollaborationSidebar({ store, openSettings, openSession, wide = true }) {
+function AgentListTab({ store, openSettings, openSession }) {
   const state = (0, import_react.useSyncExternalStore)(store.subscribe, store.getSnapshot);
-  const [expanded, setExpanded] = (0, import_react.useState)(true);
+  const [collapsed, setCollapsed] = (0, import_react.useState)({});
+  const [sortOrder, setSortOrder] = (0, import_react.useState)({});
   const groups = groupSessions(state.data);
   const runs = new Map((state.data?.runs || []).map((run) => [run.id, run]));
-  if (!wide) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac dsh-ac-rail", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: client_default }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dsh-ac-icon", onClick: openSettings, title: "Agent \u534F\u4F5C", "aria-label": "\u6253\u5F00 Agent \u534F\u4F5C", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {}) })
-  ] });
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac dsh-ac-sidebar", "aria-label": "Agent \u534F\u4F5C", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: client_default }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-heading", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-        "button",
-        {
-          type: "button",
-          className: "dsh-ac-heading-label",
-          "aria-expanded": expanded,
-          onClick: () => setExpanded(!expanded),
-          title: expanded ? "\u6536\u8D77 Agent \u534F\u4F5C" : "\u5C55\u5F00 Agent \u534F\u4F5C",
-          children: [
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-chevron", "data-open": expanded, children: "\u203A" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {}),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Agent \u534F\u4F5C" }),
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-count", children: state.data?.sessions?.length || 0 })
-          ]
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", className: "dsh-ac-icon", onClick: openSettings, title: "\u534F\u4F5C\u8BBE\u7F6E\u4E0E\u6388\u6743", "aria-label": "\u6253\u5F00\u534F\u4F5C\u8BBE\u7F6E\u4E0E\u6388\u6743", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, { kind: "settings" }) })
+  const toggle = (groupId) => setCollapsed((previous) => ({ ...previous, [groupId]: !previous[groupId] }));
+  const toggleSort = (groupId) => setSortOrder((previous) => ({ ...previous, [groupId]: previous[groupId] === "asc" ? "desc" : "asc" }));
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-list", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorNotice, { state, store }),
+    !state.data && !state.loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-empty", role: "status", children: "\u6B63\u5728\u8BFB\u53D6\u534F\u4F5C\u72B6\u6001\u2026" }),
+    state.data && !groups.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "dsh-ac-empty", children: [
+      "\u6682\u65E0\u534F\u4F5C Agent\u3002",
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: openSettings, children: "\u6DFB\u52A0\u8FDE\u63A5" })
     ] }),
-    expanded && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-scroll", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorNotice, { state, store }),
-      !state.data && !state.loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-empty", role: "status", children: "\u6B63\u5728\u8BFB\u53D6\u534F\u4F5C\u72B6\u6001\u2026" }),
-      state.data && !groups.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { className: "dsh-ac-empty", children: [
-        "\u6682\u65E0\u534F\u4F5C Agent\u3002",
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: openSettings, children: "\u6DFB\u52A0\u8FDE\u63A5" })
-      ] }),
-      groups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", { className: "dsh-ac-group", open: true, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { title: `\u5C55\u5F00\u6216\u6536\u8D77 ${group.label || group.id} \u7684\u534F\u4F5C\u4F1A\u8BDD`, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-client-name", children: group.label || group.id }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connection, { client: group })
+    groups.map((group) => {
+      const open2 = collapsed[group.id] !== true;
+      const descending = sortOrder[group.id] === "desc";
+      const sessions = [...group.sessions].sort((left, right) => {
+        const delta = (left.createdAt ?? 0) - (right.createdAt ?? 0);
+        if (delta !== 0) return descending ? -delta : delta;
+        return String(left.sessionId).localeCompare(String(right.sessionId));
+      });
+      const label = group.label || group.id;
+      return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac-group", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-group-header", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-ac-group-toggle",
+              "aria-expanded": open2,
+              onClick: () => toggle(group.id),
+              title: open2 ? `\u6536\u8D77 ${label} \u7684\u534F\u4F5C\u4F1A\u8BDD` : `\u5C55\u5F00 ${label} \u7684\u534F\u4F5C\u4F1A\u8BDD`,
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-triangle", "aria-hidden": "true", children: "\u25BE" }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "dsh-ac-client-name", children: label }),
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connection, { client: group })
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
+            {
+              type: "button",
+              className: "dsh-ac-sort",
+              onClick: () => toggleSort(group.id),
+              title: descending ? "\u5F53\u524D\u6309\u4F1A\u8BDD\u521B\u5EFA\u65F6\u95F4\u5012\u5E8F\uFF1B\u70B9\u51FB\u6539\u4E3A\u6B63\u5E8F" : "\u5F53\u524D\u6309\u4F1A\u8BDD\u521B\u5EFA\u65F6\u95F4\u6B63\u5E8F\uFF1B\u70B9\u51FB\u6539\u4E3A\u5012\u5E8F",
+              "aria-label": `${label}\uFF1A${descending ? "\u6309\u65F6\u95F4\u5012\u5E8F" : "\u6309\u65F6\u95F4\u6B63\u5E8F"}\uFF0C\u70B9\u51FB\u5207\u6362\u6392\u5E8F`,
+              children: "\u6309\u65F6\u95F4\u6392\u5E8F"
+            }
+          )
         ] }),
-        group.sessions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: group.sessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        open2 && (sessions.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "dsh-ac-group-body", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: sessions.map((session) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
           SessionRow,
           {
             session,
@@ -20219,9 +20262,9 @@ function CollaborationSidebar({ store, openSettings, openSession, wide = true })
             openSession
           },
           session.sessionId
-        )) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-empty", children: "\u7B49\u5F85\u5206\u6D3E\u4EFB\u52A1" })
-      ] }, group.id))
-    ] })
+        )) }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-empty", children: "\u7B49\u5F85\u5206\u6D3E\u4EFB\u52A1" }))
+      ] }, group.id);
+    })
   ] });
 }
 function ChoiceList({ legend, options, selected = [], onChange, disabled }) {
@@ -20352,8 +20395,12 @@ function ClientPolicy({ client, state, store }) {
     ] })
   ] });
 }
-function CollaborationSettings({ store, backToConversation }) {
+function CollaborationSettings({ store, openSession }) {
   const state = (0, import_react.useSyncExternalStore)(store.subscribe, store.getSnapshot);
+  const [tab, setTab] = (0, import_react.useState)("list");
+  (0, import_react.useEffect)(() => {
+    void store.refresh();
+  }, [store]);
   const [clientId2, setClientId] = (0, import_react.useState)("");
   const [label, setLabel] = (0, import_react.useState)("");
   const [sessionId, setSessionId] = (0, import_react.useState)("");
@@ -20378,79 +20425,108 @@ function CollaborationSettings({ store, backToConversation }) {
     const result = await store.act({ type: "adopt", sessionId, clientId: recipient });
     if (result.ok) {
       setSessionId("");
-      setNotice("\u4F1A\u8BDD\u5DF2\u4EA4\u63A5\uFF0C\u53EF\u5728\u5DE6\u4FA7 Agent \u534F\u4F5C\u533A\u6253\u5F00\u3002");
+      setNotice("\u4F1A\u8BDD\u5DF2\u4EA4\u63A5\uFF0C\u53EF\u5728\u300CAgent\u534F\u4F5C\u5217\u8868\u300D\u9875\u7B7E\u67E5\u770B\u3002");
     }
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("main", { className: "dsh-ac dsh-ac-settings", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac dsh-ac-settings", children: [
     /* @__PURE__ */ (0, import_jsx_runtime.jsx)("style", { children: client_default }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-page-heading", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "button", onClick: backToConversation, title: "\u8FD4\u56DE\u539F\u751F\u5BF9\u8BDD", children: "\u2190 \u8FD4\u56DE\u5BF9\u8BDD" }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-settings-heading", children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {}),
         "Agent \u534F\u4F5C"
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "\u4F7F\u7528\u5F53\u524D DSH \u684C\u9762\u6267\u884C\u4EFB\u52A1\u3002\u4F60\u59CB\u7EC8\u4FDD\u7559\u5BA1\u6279\u3001\u63A5\u7BA1\u548C\u505C\u6B62\u6743\u9650\u3002" })
     ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorNotice, { state, store }),
-    notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-notice", role: "status", children: notice }),
-    !state.data && !state.loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { role: "status", children: "\u6B63\u5728\u8BFB\u53D6\u534F\u4F5C\u8BBE\u7F6E\u2026" }),
-    state.data && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac-card", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6DFB\u52A0\u672C\u673A Agent" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { className: "dsh-ac-inline-form", onSubmit: create, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
-            "\u5BA2\u6237\u7AEF\u6807\u8BC6",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-              "input",
-              {
-                value: clientId2,
-                onChange: (event) => setClientId(event.target.value),
-                placeholder: "\u4F8B\u5982 codex",
-                required: true,
-                pattern: "[a-z][a-z0-9_-]{0,47}",
-                title: "1 \u81F3 48 \u4F4D\uFF0C\u4EE5\u5C0F\u5199\u5B57\u6BCD\u5F00\u5934\uFF0C\u53EF\u5305\u542B\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u6216\u8FDE\u5B57\u7B26",
-                disabled: state.busy
-              }
-            )
+    /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "dsh-ac-tabs", role: "tablist", "aria-label": "Agent\u534F\u4F5C", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          id: "dsh-ac-tab-list",
+          "aria-controls": "dsh-ac-panel-list",
+          "aria-selected": tab === "list",
+          className: "dsh-ac-tab",
+          onClick: () => setTab("list"),
+          children: "Agent\u534F\u4F5C\u5217\u8868"
+        }
+      ),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          id: "dsh-ac-tab-settings",
+          "aria-controls": "dsh-ac-panel-settings",
+          "aria-selected": tab === "settings",
+          className: "dsh-ac-tab",
+          onClick: () => setTab("settings"),
+          children: "\u8BBE\u7F6E"
+        }
+      )
+    ] }),
+    tab === "list" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { role: "tabpanel", id: "dsh-ac-panel-list", "aria-labelledby": "dsh-ac-tab-list", children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentListTab, { store, openSettings: () => setTab("settings"), openSession }) }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", id: "dsh-ac-panel-settings", "aria-labelledby": "dsh-ac-tab-settings", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ErrorNotice, { state, store }),
+      notice && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-notice", role: "status", children: notice }),
+      !state.data && !state.loadError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { role: "status", children: "\u6B63\u5728\u8BFB\u53D6\u534F\u4F5C\u8BBE\u7F6E\u2026" }),
+      state.data && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u6DFB\u52A0\u672C\u673A Agent" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { className: "dsh-ac-inline-form", onSubmit: create, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
+              "\u5BA2\u6237\u7AEF\u6807\u8BC6",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                "input",
+                {
+                  value: clientId2,
+                  onChange: (event) => setClientId(event.target.value),
+                  placeholder: "\u4F8B\u5982 codex",
+                  required: true,
+                  pattern: "[a-z][a-z0-9_-]{0,47}",
+                  title: "1 \u81F3 48 \u4F4D\uFF0C\u4EE5\u5C0F\u5199\u5B57\u6BCD\u5F00\u5934\uFF0C\u53EF\u5305\u542B\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u6216\u8FDE\u5B57\u7B26",
+                  disabled: state.busy
+                }
+              )
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
+              "\u663E\u793A\u540D\u79F0",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { value: label, onChange: (event) => setLabel(event.target.value), placeholder: "\u4F8B\u5982 Codex", required: true, maxLength: 80, disabled: state.busy })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "submit", className: "dsh-ac-primary", disabled: state.busy || !clientId2.trim() || !label.trim(), children: "\u521B\u5EFA\u8FDE\u63A5" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
-            "\u663E\u793A\u540D\u79F0",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", { value: label, onChange: (event) => setLabel(event.target.value), placeholder: "\u4F8B\u5982 Codex", required: true, maxLength: 80, disabled: state.busy })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "submit", className: "dsh-ac-primary", disabled: state.busy || !clientId2.trim() || !label.trim(), children: "\u521B\u5EFA\u8FDE\u63A5" })
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u6BCF\u4E2A Agent \u4F7F\u7528\u72EC\u7ACB\u8FDE\u63A5\u8EAB\u4EFD\uFF1B\u8FDE\u63A5\u6587\u4EF6\u5305\u542B\u51ED\u636E\uFF0C\u8BF7\u4EC5\u4EA4\u7ED9\u5BF9\u5E94\u7684\u672C\u673A\u5BA2\u6237\u7AEF\u3002" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u6BCF\u4E2A Agent \u4F7F\u7528\u72EC\u7ACB\u8FDE\u63A5\u8EAB\u4EFD\uFF1B\u8FDE\u63A5\u6587\u4EF6\u5305\u542B\u51ED\u636E\uFF0C\u8BF7\u4EC5\u4EA4\u7ED9\u5BF9\u5E94\u7684\u672C\u673A\u5BA2\u6237\u7AEF\u3002" })
-      ] }),
-      clients.map((client) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClientPolicy, { client, state, store }, client.id)),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac-card", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u4EA4\u63A5\u666E\u901A\u4F1A\u8BDD" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u9009\u62E9\u540E\u660E\u786E\u4EA4\u63A5\uFF0C\u8BE5 Agent \u624D\u80FD\u8BFB\u53D6\u5E76\u7EE7\u7EED\u8FD9\u6761\u4F1A\u8BDD\uFF1B\u534F\u4F5C\u4F1A\u8BDD\u4E0D\u80FD\u5728 Agent \u4E4B\u95F4\u8F6C\u79FB\u3002" }),
-        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { className: "dsh-ac-inline-form", onSubmit: adopt, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
-            "\u666E\u901A\u4F1A\u8BDD",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: sessionId, onChange: (event) => setSessionId(event.target.value), required: true, disabled: state.busy, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u9009\u62E9\u4F1A\u8BDD" }),
-              ordinary.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: row.sessionId, children: [
-                row.title || row.sessionId,
-                row.running ? "\uFF08\u6267\u884C\u4E2D\uFF09" : ""
-              ] }, row.sessionId))
-            ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
-            "\u4EA4\u7ED9",
-            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: recipient, onChange: (event) => setRecipient(event.target.value), required: true, disabled: state.busy, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u9009\u62E9 Agent" }),
-              clients.map((client) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: client.id, children: client.label || client.id }, client.id))
-            ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "submit", disabled: state.busy || !sessionId || !recipient, children: "\u786E\u8BA4\u4EA4\u63A5" })
-        ] })
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u63A5\u7BA1\u4F1A\u64A4\u56DE\u5C1A\u672A\u6267\u884C\u7684\u5916\u90E8\u6307\u4EE4\uFF0C\u5F53\u524D\u5DE5\u4F5C\u7EE7\u7EED\uFF1B\u201C\u505C\u6B62\u201D\u5355\u72EC\u505C\u6B62\u4EFB\u52A1\u3002\u5BA2\u6237\u7AEF\u79BB\u7EBF\u65F6\uFF0CDSH \u5DF2\u5F00\u59CB\u7684\u4EFB\u52A1\u4ECD\u7EE7\u7EED\u3002" })
+        clients.map((client) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ClientPolicy, { client, state, store }, client.id)),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", { className: "dsh-ac-card", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", { children: "\u4EA4\u63A5\u666E\u901A\u4F1A\u8BDD" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u9009\u62E9\u540E\u660E\u786E\u4EA4\u63A5\uFF0C\u8BE5 Agent \u624D\u80FD\u8BFB\u53D6\u5E76\u7EE7\u7EED\u8FD9\u6761\u4F1A\u8BDD\uFF1B\u534F\u4F5C\u4F1A\u8BDD\u4E0D\u80FD\u5728 Agent \u4E4B\u95F4\u8F6C\u79FB\u3002" }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", { className: "dsh-ac-inline-form", onSubmit: adopt, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
+              "\u666E\u901A\u4F1A\u8BDD",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: sessionId, onChange: (event) => setSessionId(event.target.value), required: true, disabled: state.busy, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u9009\u62E9\u4F1A\u8BDD" }),
+                ordinary.map((row) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", { value: row.sessionId, children: [
+                  row.title || row.sessionId,
+                  row.running ? "\uFF08\u6267\u884C\u4E2D\uFF09" : ""
+                ] }, row.sessionId))
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { className: "dsh-ac-field", children: [
+              "\u4EA4\u7ED9",
+              /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", { value: recipient, onChange: (event) => setRecipient(event.target.value), required: true, disabled: state.busy, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: "\u9009\u62E9 Agent" }),
+                clients.map((client) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: client.id, children: client.label || client.id }, client.id))
+              ] })
+            ] }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", { type: "submit", disabled: state.busy || !sessionId || !recipient, children: "\u786E\u8BA4\u4EA4\u63A5" })
+          ] })
+        ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { className: "dsh-ac-hint", children: "\u63A5\u7BA1\u4F1A\u64A4\u56DE\u5C1A\u672A\u6267\u884C\u7684\u5916\u90E8\u6307\u4EE4\uFF0C\u5F53\u524D\u5DE5\u4F5C\u7EE7\u7EED\uFF1B\u201C\u505C\u6B62\u201D\u5355\u72EC\u505C\u6B62\u4EFB\u52A1\u3002\u5BA2\u6237\u7AEF\u79BB\u7EBF\u65F6\uFF0CDSH \u5DF2\u5F00\u59CB\u7684\u4EFB\u52A1\u4ECD\u7EE7\u7EED\u3002" })
+      ] })
     ] })
   ] });
 }
-var inject = ["slots", "remote", "layout", "uiWorkspace"];
+var inject = ["slots", "remote", "uiWorkspace"];
 function apply(ctx) {
   let mount;
   const remote = async (method, ...args) => {
@@ -20469,20 +20545,23 @@ function apply(ctx) {
   ctx.effect(() => () => store.dispose(), "agent-collaboration: view polling");
   const face = () => ({
     store,
-    openSettings: () => ctx.layout.selectPanel(PANEL_ID),
-    backToConversation: () => ctx.layout.selectPanel(null),
     openSession: (sessionId) => ctx.get("uiWorkspace").openSession(sessionId)
   });
-  ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
-    name: "sidebar.footer.action",
+  ctx.slots.inject("settings.section", () => ctx.slots.register({
+    name: "settings.section",
     id: PANEL_ID,
-    order: 10,
-    inject: face
-  }, CollaborationSidebar));
-  ctx.slots.inject("main", () => ctx.slots.register({
-    name: "main",
-    key: PANEL_ID,
+    order: 21,
+    label: () => "Agent\u534F\u4F5C",
     inject: face
   }, CollaborationSettings));
+  ctx.slots.inject("settings.section.icon", () => ctx.slots.register({
+    name: "settings.section.icon",
+    id: PANEL_ID,
+    order: 21,
+    inject: face
+  }, CollaborationNavIcon));
+}
+function CollaborationNavIcon() {
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {});
 }
 return module.exports;}});

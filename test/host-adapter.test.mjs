@@ -44,6 +44,14 @@ function harness() {
       pending.nextTurn = [];
       pending.nextStep = [];
     },
+    model: {
+      select(selection) {
+        calls.push(['select', selection]);
+        append('model/selection', selection);
+        projections.modelSelection = { next: selection };
+      },
+      current: () => projections.modelSelection.next,
+    },
   };
   const workspaces = [{ workspaceId: 'workspace-1', path: 'C:/project', title: '项目', sessionIds: [session.id] }];
   const ctx = {
@@ -56,10 +64,6 @@ function harness() {
       async invoke({ namespace, method, args, peer }) {
         assert.ok(peer);
         calls.push([`${namespace}.${method}`, args]);
-        if (namespace === 'session' && method === 'modelCatalog') return {
-          default: { provider: 'local', model: 'model-a', reasoningEffort: 'high' },
-          groups: [{ id: 'local', name: '本机', models: [{ id: 'model-a', name: '模型 A', reasoning: { efforts: [{ id: 'high' }, { id: 'low' }] } }] }],
-        };
         if (namespace === 'agentPresets' && method === 'list') return {
           presets: [{ id: 'standard', name: '标准', isDefault: true }, { id: 'broken', broken: 'Unavailable' }],
         };
@@ -91,14 +95,6 @@ function harness() {
     },
     sessionController: {
       resolveAgent: async () => ({ agent }),
-      agents: {
-        selectForNextRequest(agent, selection) {
-          calls.push(['selectForNextRequest', selection]);
-          append('model/selection', selection);
-          projections.modelSelection = { next: selection };
-        },
-        selectionFor: () => ({ current: projections.modelSelection.next }),
-      },
       selectModel: () => assert.fail('Never call a model setter that changes defaults.'),
     },
     permissionPresets: {
@@ -106,7 +102,15 @@ function harness() {
       set: (session, value) => permissions.set(session.id, value),
       current: session => permissions.get(session.id) ?? 'danger-full-access',
     },
-    llm: { resolveCallConfig: async selection => ({ ...selection, reasoningEffort: selection.reasoningEffort ?? 'high' }) },
+    agentDefaultModel: {
+      currentSelection: () => ({ provider: 'local', model: 'model-a', reasoningEffort: 'high' }),
+    },
+    llm: {
+      listProviders: () => [{ id: 'local', name: '本机' }],
+      listModels: async provider => provider === 'local' ? [{ id: 'model-a', name: '模型 A' }] : [],
+      resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'high' }, { id: 'low' }], defaultEffort: 'high' } }),
+      resolveCallConfig: async selection => ({ ...selection, reasoningEffort: selection.reasoningEffort ?? 'high' }),
+    },
     sessions: { flush: async session => calls.push(['flush', session.id]) },
     agents: { get: id => id === agent.id ? agent : undefined },
   };

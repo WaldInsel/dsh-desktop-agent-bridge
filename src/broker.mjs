@@ -272,6 +272,12 @@ export class Broker {
     await this.refresh();
     return this.result(this.ownedRun(principal, runId));
   }
+  async findTask(principal, requestId) {
+    this.client(principal);
+    const run = this.state.runs.find(r => r.principal === principal && r.requestId === requestId);
+    if (!run) return { found: false, requestId };
+    return { found: true, requestId, task: await this.result(run) };
+  }
   async wait(principal, runId, seconds = 20) {
     const until = Date.now() + Math.min(25, Math.max(0, seconds)) * 1000;
     let value;
@@ -409,15 +415,34 @@ export class Broker {
   }
   async snapshot() {
     await this.refresh();
+    const catalog = await this.adapter.catalog();
+    const index = await this.adapter.sessionIndex?.();
+    const known = new Map(index ? index.map(row => [row.sessionId, row]) : []);
+    const runTimes = new Map();
+    for (const run of this.state.runs) {
+      const time = Date.parse(run.createdAt || '');
+      if (!Number.isFinite(time)) continue;
+      const current = runTimes.get(run.sessionId);
+      if (current === undefined || time < current) runTimes.set(run.sessionId, time);
+    }
     return {
       version: VERSION,
       clients: this.state.clients.map(({ tokenHash, ...c }) => ({
         ...c, lastSeen: this.lastSeen.get(c.id) ?? null,
         connected: Date.now() - (this.lastSeen.get(c.id) ?? 0) < 45000,
       })),
-      sessions: this.state.sessions,
+      sessions: this.state.sessions.map(session => {
+        const record = known.get(session.sessionId);
+        return {
+          ...session,
+          missing: Boolean(index) && !record,
+          createdAt: typeof record?.createdAt === 'number' ? record.createdAt
+            : typeof session.createdAt === 'number' ? session.createdAt
+              : runTimes.get(session.sessionId) ?? null,
+        };
+      }),
       runs: this.state.runs.map(({ task, fingerprint, ...r }) => r),
-      catalog: await this.adapter.catalog(),
+      catalog,
       policy: { clients: this.state.clients.map(({ id, label, workspaceIds, presets, models, parentInteractions }) =>
         clientPolicySchema.parse({ id, label, workspaceIds, presets, models, parentInteractions })) },
     };
@@ -475,6 +500,26 @@ export class Broker {
         this.state.sessions.push({ ...info, sessionId: request.sessionId, principal: client.id, control: 'agent' });
         await this.save();
         return { adopted: true };
+      }
+      if (request.type === 'delete') {
+        const stale = this.state.sessions.find(s => s.sessionId === request.sessionId);
+        if (!stale) fail('SESSION_NOT_FOUND', '协作会话不存在。');
+        const index = await this.adapter.sessionIndex?.();
+        if (!index) fail('SESSION_CHECK_UNAVAILABLE', '无法确认原会话状态，未删除协作记录；请稍后重试。');
+        if (index.some(row => row.sessionId === request.sessionId)) {
+          fail('SESSION_STILL_EXISTS', '原会话仍然存在，不能删除协作记录。');
+        }
+        const requestIds = new Set(this.state.runs.filter(run => run.sessionId === request.sessionId)
+          .map(run => run.requestId).filter(Boolean));
+        this.state.sessions = this.state.sessions.filter(s => s.sessionId !== request.sessionId);
+        this.state.runs = this.state.runs.filter(run => run.sessionId !== request.sessionId);
+        this.state.messages = this.state.messages.filter(message => !requestIds.has(message.requestId));
+        if (Array.isArray(this.state.interactionReplies)) {
+          this.state.interactionReplies = this.state.interactionReplies.filter(reply => reply.sessionId !== request.sessionId);
+        }
+        await this.save();
+        await this.adapter.refreshInteractionScope?.();
+        return { deleted: true };
       }
       const session = this.state.sessions.find(s => s.sessionId === request.sessionId);
       if (!session) fail('SESSION_NOT_FOUND', '协作会话不存在。');

@@ -9,7 +9,7 @@ import { startHttp } from './http.mjs';
 import { VERSION, hostManifest } from './protocol.mjs';
 
 export const name = 'agent-collaboration';
-export const inject = ['typert', 'connection', 'typertGateway', 'sessionController', 'sessions', 'agents', 'permissionPresets', 'llm'];
+export const inject = ['typert', 'connection', 'typertGateway', 'sessionController', 'sessions', 'sessionQuery', 'agents', 'permissionPresets', 'llm', 'agentDefaultModel'];
 export const Config = Schema.object({
   stateDirectory: Schema.string().default(join(homedir(), '.dsh', 'agent-collaboration')).description('协作数据与本机接入凭据目录'),
   initialWorkspace: Schema.string().default('').description('首次初始化时创建并授权给 Codex 的工作区；留空则在协作设置中配置'),
@@ -51,10 +51,16 @@ export function apply(ctx, config) {
       await lock.writeFile(String(process.pid));
       broker = await new Broker(adapter, config.stateDirectory).init();
       if (config.initialWorkspace && broker.state.clients.length === 0) {
-        await adapter.createWorkspace(config.initialWorkspace);
-        const catalog = await adapter.catalog();
-        const workspace = catalog.workspaces.find(w =>
-          w.path.replaceAll('\\', '/').toLowerCase() === config.initialWorkspace.replaceAll('\\', '/').toLowerCase());
+        const pathKey = path => process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
+        const matches = workspace => typeof workspace.path === 'string' && pathKey(workspace.path) === pathKey(config.initialWorkspace);
+        let catalog = await adapter.catalog();
+        if (!catalog.workspaces.some(matches)) {
+          await adapter.createWorkspace(config.initialWorkspace);
+          catalog = await adapter.catalog();
+        }
+        const candidates = catalog.workspaces.filter(matches);
+        if (candidates.length !== 1) throw new Error('初始工作区未唯一匹配，未授权任何资源。');
+        const [workspace] = candidates;
         const model = catalog.models.find(m => m.default);
         const preset = catalog.presets.find(p => p.default);
         if (!workspace || !model || !preset) throw new Error('无法确定初始工作区、默认模型或能力包；未授权任何资源。');

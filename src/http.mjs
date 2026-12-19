@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { VERSION } from './protocol.mjs';
 const envelope = z.object({ method: z.string().min(1).max(50), params: z.record(z.string(), z.unknown()).default({}) }).strict();
 const runRequest = z.object({ runId: z.string().min(1).max(200) }).strict();
+const lookup = z.object({ requestId: z.string().min(1).max(200) }).strict();
 const waitRequest = runRequest.extend({ seconds: z.number().min(0).max(25).default(20) });
 
 export async function startHttp(broker) {
@@ -37,6 +38,7 @@ export async function startHttp(broker) {
         case 'catalog': result = await broker.catalog(principal); break;
         case 'start': result = await broker.start(principal, params); break;
         case 'get': result = await broker.get(principal, runRequest.parse(params).runId); break;
+        case 'find': result = await broker.findTask(principal, lookup.parse(params).requestId); break;
         case 'wait': { const p = waitRequest.parse(params); result = await broker.wait(principal, p.runId, p.seconds); break; }
         case 'list': result = { sessions: broker.list(principal) }; break;
         case 'interactions': result = await broker.interactions(principal, runRequest.parse(params).runId); break;

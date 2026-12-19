@@ -40,7 +40,7 @@ try {
     args: [fileURLToPath(new URL('../dist/mcp.mjs', import.meta.url)), '--connection', connectionFile],
     stderr: 'pipe',
   }));
-  assert.equal((await client.listTools()).tools.length, 10);
+  assert.equal((await client.listTools()).tools.length, 11);
   const health = await client.callTool({ name: 'dsh_health', arguments: {} });
   assert.equal(health.isError, undefined);
   assert.deepEqual(health.structuredContent, { client: 'smoke', online: true });
@@ -49,7 +49,7 @@ try {
   assert.match(denied.content[0].text, /^RUN_DENIED:/);
   assert(!JSON.stringify(denied).includes(token));
   assert.deepEqual(calls, ['health', 'get']);
-  console.log('Built stdio MCP: 10 tools, authenticated health, error propagation PASS (mock host)');
+  console.log('Built stdio MCP: 11 tools, authenticated health, error propagation PASS (mock host)');
 } finally {
   await client.close();
   host.closeAllConnections();

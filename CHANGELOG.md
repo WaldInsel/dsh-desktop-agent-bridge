@@ -3,6 +3,8 @@
 ## Unreleased
 
 - 新增供外部 Agent 使用的标准 Skill，说明 MCP 任务分派、续聊、状态判断和真人审批转交；补充 Codex、Hermes 与 Grok Bot 的获取方式。
+- 适配 DSH `0.3.0-rc.4`：模型目录改由宿主的 provider API 读取，会话模型选择改走 `agent.model.select`；协作界面改由 `settings.section` 注入，列表支持按会话创建时间排序。
+- 协作列表可识别已在 DSH 删除的会话并允许清理失效记录；MCP 新增 `dsh_find_task`，并同步更新单元测试与内置 MCP 冒烟检查。
 
 ## 0.1.1 — DSH 插件页安装
 
